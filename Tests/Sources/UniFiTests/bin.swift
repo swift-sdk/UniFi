@@ -109,6 +109,7 @@ struct UniFiTests {
 
         try await MutationTests.run()
         try await DNSTests.run()
+        try await DNSPlanningTests.run()
         try PlanningTests.run()
         try await PlanningCaptureTests.run()
         print("PASS UniFi typed read-only SDK")

@@ -247,6 +247,7 @@ enum DevicesCommand: RunnableArgumentCommand {
 
 enum DNSCommand: RunnableArgumentCommand {
     static let name = "dns"
+    static var children: [ArgumentCommandType] { [DNSRouteCommand.self] }
 
     static func components() throws -> [CommandComponentLowerable] {
         let base: [CommandComponentLowerable] = [

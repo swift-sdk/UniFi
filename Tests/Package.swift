@@ -7,6 +7,7 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .executable(name: "t_unifi", targets: ["UniFiTests"]),
+        .executable(name: "t_unifi_live", targets: ["UniFiLiveTests"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swift-lco/Errors.git", branch: "master"),
@@ -23,6 +24,13 @@ let package = Package(
                 .product(name: "Difference", package: "Difference"),
                 .product(name: "Milieu", package: "Milieu"),
                 .product(name: "Errors", package: "Errors"),
+            ]
+        ),
+        .executableTarget(
+            name: "UniFiLiveTests",
+            dependencies: [
+                .product(name: "UniFi", package: "UniFi"),
+                .product(name: "Milieu", package: "Milieu"),
             ]
         ),
     ],

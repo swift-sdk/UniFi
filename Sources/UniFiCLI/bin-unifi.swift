@@ -18,6 +18,7 @@ enum UniFiCommand: ArgumentCommand {
             PoliciesCommand.self,
             ClientsCommand.self,
             DevicesCommand.self,
+            DNSCommand.self,
             RawCommand.self,
             LoggingCommand.self,
             LogsCommand.self,

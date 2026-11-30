@@ -245,6 +245,64 @@ enum DevicesCommand: RunnableArgumentCommand {
     }
 }
 
+enum DNSCommand: RunnableArgumentCommand {
+    static let name = "dns"
+
+    static func components() throws -> [CommandComponentLowerable] {
+        let base: [CommandComponentLowerable] = [
+            about("List DNS policies (local records and forward domains) sorted by domain."),
+            opt(
+                "filter",
+                as: String.self,
+                help: "Server-side filter, for example \"domain.like('*.lan')\" or \"type.eq('A_RECORD')\"."
+            ),
+        ]
+        return base + CLIOptions.site()
+    }
+
+    static func run(_ invocation: ParsedInvocation) async throws {
+        let filter = try invocation.value("filter", as: String.self)
+        let context = try CLIContext(invocation)
+        let site = try await context.site(invocation)
+        let policies = try await collect { try await site.dns.policies.list(page: $0, filter: filter) }
+
+        func value(_ record: UniFi.DNS.Record) -> (String, String) {
+            switch record {
+            case .a(_, let address, let ttl), .aaaa(_, let address, let ttl):
+                return (address, String(ttl))
+            case .cname(_, let target, let ttl):
+                return (target, String(ttl))
+            case .mx(_, let server, let priority):
+                return ("\(priority) \(server)", "-")
+            case .txt(_, let text):
+                return (text, "-")
+            case .srv(_, let service, let proto, let server, let port, let priority, let weight):
+                return ("\(service).\(proto) \(priority) \(weight) \(port) \(server)", "-")
+            case .forwardDomain(_, let address):
+                return ("-> \(address)", "-")
+            }
+        }
+
+        printTable(
+            ["DOMAIN", "TYPE", "VALUE", "TTL", "STATE", "ORIGIN", "ID"],
+            policies
+                .sorted { ($0.record.domain, $0.record.kind.rawValue) < ($1.record.domain, $1.record.kind.rawValue) }
+                .map { policy in
+                    let (target, ttl) = value(policy.record)
+                    return [
+                        policy.record.domain,
+                        policy.record.kind.rawValue,
+                        target,
+                        ttl,
+                        policy.enabled ? "on" : "off",
+                        policy.metadata.origin,
+                        policy.id.uuidString.lowercased(),
+                    ]
+                }
+        )
+    }
+}
+
 enum RawCommand: RunnableArgumentCommand {
     static let name = "raw"
 

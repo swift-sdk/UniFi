@@ -108,6 +108,7 @@ struct UniFiTests {
         try check(Mirror(reflecting: secret).children.isEmpty)
 
         try await MutationTests.run()
+        try await DNSTests.run()
         try PlanningTests.run()
         try await PlanningCaptureTests.run()
         print("PASS UniFi typed read-only SDK")

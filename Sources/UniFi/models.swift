@@ -1,7 +1,7 @@
 import Foundation
 
 extension UniFi {
-    public struct Metadata: Decodable, Sendable {
+    public struct Metadata: Decodable, Sendable, Equatable {
         public let origin: String
     }
 

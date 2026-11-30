@@ -83,6 +83,9 @@ extension UniFi {
                 "ipAddress", "macAddress", "connectedAt", "uplinkDeviceId",
                 "model", "state",
                 "ipAddressFilter", "macAddressFilter", "macAddresses", "items", "value",
+                "domain", "ipv4Address", "ipv6Address", "targetDomain", "ttlSeconds",
+                "mailServerDomain", "priority", "text", "service", "protocol",
+                "serverDomain", "port", "weight",
             ]
             if known.contains(raw) { return raw }
             if raw.hasPrefix("index_"),
@@ -236,17 +239,26 @@ extension UniFi {
             _ method: Method,
             path: String,
             page: PageQuery? = nil,
+            filter: String? = nil,
             body: Data? = nil
         ) async throws -> HTTPResult {
             guard var components = URLComponents(url: gateway, resolvingAgainstBaseURL: false) else {
                 throw Failure.invalidGateway
             }
             components.path = "/proxy/network/integration/v1" + path
+            var query: [URLQueryItem] = []
             if let page {
-                components.queryItems = [
-                    URLQueryItem(name: "offset", value: String(page.offset)),
-                    URLQueryItem(name: "limit", value: String(page.limit))
-                ]
+                query.append(URLQueryItem(name: "offset", value: String(page.offset)))
+                query.append(URLQueryItem(name: "limit", value: String(page.limit)))
+            }
+            if let filter {
+                query.append(URLQueryItem(name: "filter", value: filter))
+            }
+            if !query.isEmpty {
+                components.queryItems = query
+                // URLComponents leaves '+' literal, which servers may decode as a space.
+                components.percentEncodedQuery = components.percentEncodedQuery?
+                    .replacingOccurrences(of: "+", with: "%2B")
             }
             guard let url = components.url else { throw Failure.invalidGateway }
 
@@ -281,9 +293,10 @@ extension UniFi {
         func get<T: Decodable & Sendable>(
             _ path: String,
             page: PageQuery? = nil,
+            filter: String? = nil,
             as type: T.Type = T.self
         ) async throws -> T {
-            let result = try await execute(.get, path: path, page: page)
+            let result = try await execute(.get, path: path, page: page, filter: filter)
             guard (200..<300).contains(result.status) else {
                 throw Failure.httpStatus(result.status)
             }
@@ -395,6 +408,30 @@ extension UniFi {
         public var firewall: FirewallAPI { FirewallAPI(backend: backend, siteID: id) }
         public var clients: ClientsAPI { ClientsAPI(backend: backend, siteID: id) }
         public var devices: DevicesAPI { DevicesAPI(backend: backend, siteID: id) }
+        public var dns: DNSAPI { DNSAPI(backend: backend, siteID: id) }
+    }
+
+    public struct DNSAPI: Sendable {
+        fileprivate let backend: Backend
+        public let siteID: UUID
+
+        public var policies: DNSPoliciesAPI { DNSPoliciesAPI(backend: backend, siteID: siteID) }
+    }
+
+    public struct DNSPoliciesAPI: Sendable {
+        fileprivate let backend: Backend
+        public let siteID: UUID
+        private var base: String { "/sites/\(siteID.uuidString.lowercased())/dns/policies" }
+
+        /// `filter` uses the integration API filter syntax, for example `domain.eq('api.lan')`,
+        /// `domain.like('*.lan')` or `and(type.eq('A_RECORD'), enabled.eq(true))`.
+        public func list(page: PageQuery = .init(), filter: String? = nil) async throws -> Page<DNS.Policy> {
+            try await backend.get(base, page: page, filter: filter)
+        }
+
+        public func get(_ id: UUID) async throws -> DNS.Policy {
+            try await backend.get("\(base)/\(id.uuidString.lowercased())")
+        }
     }
 
     public struct ClientsAPI: Sendable {

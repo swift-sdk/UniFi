@@ -37,6 +37,9 @@ extension UniFi {
         case updateZone(siteID: UUID, before: Firewall.Zone, proposed: Firewall.Zone.Draft)
         case deleteZone(siteID: UUID, before: Firewall.Zone)
         case patchPolicyTelemetry(siteID: UUID, before: Firewall.Policy, proposed: Firewall.Policy.TelemetryPatch)
+        case createDNSPolicy(siteID: UUID, proposed: DNS.Draft)
+        case updateDNSPolicy(siteID: UUID, before: DNS.Policy, proposed: DNS.Draft)
+        case deleteDNSPolicy(siteID: UUID, before: DNS.Policy)
     }
 
     public protocol MutationApprover: Sendable {
@@ -59,6 +62,55 @@ extension UniFi {
 
         public var firewall: MutationFirewall {
             MutationFirewall(backend: backend, approver: approver, siteID: id)
+        }
+
+        public var dns: MutationDNS {
+            MutationDNS(backend: backend, approver: approver, siteID: id)
+        }
+    }
+
+    public struct MutationDNS: Sendable {
+        fileprivate let backend: Backend
+        fileprivate let approver: any MutationApprover
+        public let siteID: UUID
+
+        public var policies: MutationDNSPolicies {
+            MutationDNSPolicies(backend: backend, approver: approver, siteID: siteID)
+        }
+    }
+
+    public struct MutationDNSPolicies: Sendable {
+        fileprivate let backend: Backend
+        fileprivate let approver: any MutationApprover
+        public let siteID: UUID
+        private var base: String { "/sites/\(siteID.uuidString.lowercased())/dns/policies" }
+
+        public func create(_ proposed: DNS.Draft) async throws -> DNS.Policy {
+            try await authorize(.createDNSPolicy(siteID: siteID, proposed: proposed))
+            return try await backend.write(.post, path: base, body: proposed, expectedStatus: 201)
+        }
+
+        /// PUT replaces the whole policy with `proposed`.
+        public func update(_ id: UUID, to proposed: DNS.Draft) async throws -> DNS.Policy {
+            let path = "\(base)/\(id.uuidString.lowercased())"
+            let before: DNS.Policy = try await backend.get(path)
+            try await authorize(.updateDNSPolicy(siteID: siteID, before: before, proposed: proposed))
+            return try await backend.write(.put, path: path, body: proposed, expectedStatus: 200)
+        }
+
+        public func delete(_ id: UUID) async throws {
+            let path = "\(base)/\(id.uuidString.lowercased())"
+            let before: DNS.Policy = try await backend.get(path)
+            try await authorize(.deleteDNSPolicy(siteID: siteID, before: before))
+            try await backend.remove(path)
+        }
+
+        private func authorize(_ review: MutationReview) async throws {
+            do {
+                try await approver.approve(review)
+            } catch {
+                throw Failure.mutationNotApproved
+            }
         }
     }
 

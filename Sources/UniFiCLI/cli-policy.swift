@@ -104,7 +104,7 @@ enum PolicyAddCommand: RunnableArgumentCommand {
         let apply = try invocation.flag("apply")
         let afterName = try invocation.value("after", as: String.self)
 
-        let action: UniFi.Firewall.Policy.Draft.Action
+        var action: UniFi.Firewall.Policy.Draft.Action
         switch actionRaw {
         case "allow": action = .allow(returnTraffic: !(try invocation.flag("no-return")))
         case "block": action = .block
@@ -130,6 +130,12 @@ enum PolicyAddCommand: RunnableArgumentCommand {
         let policies = try await collect { try await site.firewall.policies.list(page: $0) }
         let source = try PolicyCommand.zone(named: fromName, in: zones)
         let destination = try PolicyCommand.zone(named: toName, in: zones)
+        // UniFi refuses a derived return policy towards the gateway itself or the internet (HTTP 400);
+        // the system policies Gateway/External → <zone> already carry those replies.
+        if case .allow(true) = action, ["gateway", "external"].contains(destination.name.lowercased()) {
+            action = .allow(returnTraffic: false)
+            print("Note: no return-traffic policy towards \(destination.name); UniFi rejects one there and its own policies carry the replies.")
+        }
 
         let draft: UniFi.Firewall.Policy.Draft
         do {

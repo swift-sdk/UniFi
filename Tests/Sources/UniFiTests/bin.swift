@@ -108,6 +108,7 @@ struct UniFiTests {
         try check(Mirror(reflecting: secret).children.isEmpty)
 
         try await MutationTests.run()
+        try await PolicyMutationTests.run()
         try await DNSTests.run()
         try await DNSPlanningTests.run()
         try PlanningTests.run()

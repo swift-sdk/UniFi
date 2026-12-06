@@ -16,6 +16,7 @@ enum UniFiCommand: ArgumentCommand {
             NetworksCommand.self,
             ZonesCommand.self,
             PoliciesCommand.self,
+            PolicyCommand.self,
             ClientsCommand.self,
             DevicesCommand.self,
             DNSCommand.self,
@@ -28,7 +29,7 @@ enum UniFiCommand: ArgumentCommand {
     static func components() throws -> [CommandComponentLowerable] {
         [
             about(
-                "Access to the UniFi Network integration API. Read-only, except `logging --apply`. Configure with UNIFI_GATEWAY, UNIFI_API_KEY and optionally UNIFI_SITE_ID."
+                "Access to the UniFi Network integration API. Read-only, except `logging`, `dns route` and `policy add|remove` with --apply. Configure with UNIFI_GATEWAY, UNIFI_API_KEY and optionally UNIFI_SITE_ID."
             ),
         ]
     }

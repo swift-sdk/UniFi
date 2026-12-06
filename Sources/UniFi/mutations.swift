@@ -37,6 +37,15 @@ extension UniFi {
         case updateZone(siteID: UUID, before: Firewall.Zone, proposed: Firewall.Zone.Draft)
         case deleteZone(siteID: UUID, before: Firewall.Zone)
         case patchPolicyTelemetry(siteID: UUID, before: Firewall.Policy, proposed: Firewall.Policy.TelemetryPatch)
+        case createPolicy(siteID: UUID, proposed: Firewall.Policy.Draft)
+        case deletePolicy(siteID: UUID, before: Firewall.Policy)
+        case reorderPolicies(
+            siteID: UUID,
+            sourceZoneID: UUID,
+            destinationZoneID: UUID,
+            before: Firewall.Policy.Ordering,
+            proposed: Firewall.Policy.Ordering
+        )
         case createDNSPolicy(siteID: UUID, proposed: DNS.Draft)
         case updateDNSPolicy(siteID: UUID, before: DNS.Policy, proposed: DNS.Draft)
         case deleteDNSPolicy(siteID: UUID, before: DNS.Policy)
@@ -182,6 +191,62 @@ extension UniFi {
                 throw Failure.mutationNotApproved
             }
             return try await backend.write(.patch, path: path, body: proposed, expectedStatus: 200)
+        }
+
+        public func create(_ proposed: Firewall.Policy.Draft) async throws -> Firewall.Policy {
+            try await authorize(.createPolicy(siteID: siteID, proposed: proposed))
+            return try await backend.write(.post, path: base, body: proposed, expectedStatus: 201)
+        }
+
+        /// Only user-defined policies can be deleted; UniFi's own are refused before approval.
+        public func delete(_ id: UUID) async throws {
+            let path = "\(base)/\(id.uuidString.lowercased())"
+            let before: Firewall.Policy = try await backend.get(path)
+            guard before.metadata.origin == "USER_DEFINED" else {
+                throw Failure.invalidMutation
+            }
+            try await authorize(.deletePolicy(siteID: siteID, before: before))
+            try await backend.remove(path)
+        }
+
+        /// Replaces the order of one zone pair's user-defined policies. `proposed` must hold
+        /// exactly the policies the pair has now.
+        public func reorder(
+            source: UUID,
+            destination: UUID,
+            to proposed: Firewall.Policy.Ordering
+        ) async throws -> Firewall.Policy.Ordering {
+            let query = Firewall.Policy.Ordering.query(source: source, destination: destination)
+            let reply: Firewall.Policy.OrderingEnvelope = try await backend.get("\(base)/ordering", query: query)
+            let before = reply.orderedFirewallPolicyIds
+            let current = before.beforeSystemDefined + before.afterSystemDefined
+            let next = proposed.beforeSystemDefined + proposed.afterSystemDefined
+            guard Set(current) == Set(next), next.count == current.count else {
+                throw Failure.invalidMutation
+            }
+            try await authorize(.reorderPolicies(
+                siteID: siteID,
+                sourceZoneID: source,
+                destinationZoneID: destination,
+                before: before,
+                proposed: proposed
+            ))
+            let written: Firewall.Policy.OrderingEnvelope = try await backend.write(
+                .put,
+                path: "\(base)/ordering",
+                body: Firewall.Policy.OrderingEnvelope(orderedFirewallPolicyIds: proposed),
+                expectedStatus: 200,
+                query: query
+            )
+            return written.orderedFirewallPolicyIds
+        }
+
+        private func authorize(_ review: MutationReview) async throws {
+            do {
+                try await approver.approve(review)
+            } catch {
+                throw Failure.mutationNotApproved
+            }
         }
     }
 }

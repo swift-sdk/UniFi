@@ -240,6 +240,7 @@ extension UniFi {
             path: String,
             page: PageQuery? = nil,
             filter: String? = nil,
+            query extra: [URLQueryItem] = [],
             body: Data? = nil
         ) async throws -> HTTPResult {
             guard var components = URLComponents(url: gateway, resolvingAgainstBaseURL: false) else {
@@ -254,6 +255,7 @@ extension UniFi {
             if let filter {
                 query.append(URLQueryItem(name: "filter", value: filter))
             }
+            query += extra
             if !query.isEmpty {
                 components.queryItems = query
                 // URLComponents leaves '+' literal, which servers may decode as a space.
@@ -294,9 +296,10 @@ extension UniFi {
             _ path: String,
             page: PageQuery? = nil,
             filter: String? = nil,
+            query: [URLQueryItem] = [],
             as type: T.Type = T.self
         ) async throws -> T {
-            let result = try await execute(.get, path: path, page: page, filter: filter)
+            let result = try await execute(.get, path: path, page: page, filter: filter, query: query)
             guard (200..<300).contains(result.status) else {
                 throw Failure.httpStatus(result.status)
             }
@@ -314,6 +317,7 @@ extension UniFi {
             path: String,
             body: Body,
             expectedStatus: Int,
+            query: [URLQueryItem] = [],
             as type: Response.Type = Response.self
         ) async throws -> Response {
             let encoded: Data
@@ -322,7 +326,7 @@ extension UniFi {
             } catch {
                 throw Failure.encodingFailure
             }
-            let result = try await execute(method, path: path, body: encoded)
+            let result = try await execute(method, path: path, query: query, body: encoded)
             guard result.status == expectedStatus else {
                 throw Failure.httpStatus(result.status)
             }
@@ -501,6 +505,15 @@ extension UniFi {
 
         public func get(_ id: UUID) async throws -> Firewall.Policy {
             try await backend.get("\(base)/\(id.uuidString.lowercased())")
+        }
+
+        /// User-defined policies of one source/destination zone pair, in evaluation order.
+        public func ordering(source: UUID, destination: UUID) async throws -> Firewall.Policy.Ordering {
+            let reply: Firewall.Policy.OrderingEnvelope = try await backend.get(
+                "\(base)/ordering",
+                query: Firewall.Policy.Ordering.query(source: source, destination: destination)
+            )
+            return reply.orderedFirewallPolicyIds
         }
     }
 }
